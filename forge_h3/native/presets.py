@@ -46,6 +46,9 @@ def _is_preset_option(key: str) -> bool:
 
 
 def register() -> None:
+    if hasattr(presets, "register_arch"):
+        # The shared still/video panel registers H3 in pi_h3.preset.
+        return
     arch = _add_enum_member(presets.PresetArch, PRESET)
 
     presets.SAMPLERS[arch] = SAMPLER

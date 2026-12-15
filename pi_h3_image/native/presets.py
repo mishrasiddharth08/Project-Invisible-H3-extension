@@ -40,6 +40,22 @@ def _is_preset_option(key: str) -> bool:
 
 
 def register() -> None:
+    if hasattr(presets, "register_arch"):
+        from modules import script_callbacks
+
+        def register_profiles():
+            for profile in PROFILES:
+                if profile.name in presets.PresetArch.choices():
+                    continue
+                recipe = dict(sampler=profile.sampler, scheduler=profile.scheduler,
+                              step=profile.steps, cfg=profile.cfg, shift=profile.shift,
+                              width=1024, height=1024)
+                presets.register_arch(profile.name, dict(name=profile.name, arch=profile.name,
+                                                        shift=profile.shift_used,
+                                                        t2i=recipe, hr=recipe, i2i=recipe))
+
+        script_callbacks.on_ui_settings(register_profiles, name="h3-image-profiles")
+        return
     for profile in PROFILES:
         arch = _add_enum_member(presets.PresetArch, profile.name)
         presets.SAMPLERS[arch] = profile.sampler

@@ -425,3 +425,5 @@ FP16 VAE on the same physical 32 GiB GPU. This is not physical 8 GiB testing.
 The test exposed a quantized Parameter version-counter error during offload;
 the worker now uses no-grad inference, retaining tensor version counters
 without storing autograd activations. The real request passed after the fix.
+
+**Forge Neo 2.34**  Update this extension and restart Forge to restore its UI presets. Earlier Forge versions still use the original preset setup.

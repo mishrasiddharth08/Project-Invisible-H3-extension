@@ -121,6 +121,49 @@ def native_modules_valid(paths):
                     if item is not None and item.role == 'text_encoder'))
 
 
+
+def _preset_template(presets):
+    """Keep the extension's option defaults on both Forge preset APIs."""
+    if not hasattr(presets, "register_arch"):
+        template = {}
+        presets.register(template)
+        return template
+
+    from modules import shared
+    values = {"forge_checkpoint_sd": "", "forge_additional_modules_sd": [],
+              "forge_unet_storage_dtype_sd": "Automatic"}
+    for mode in ("t2i", "t2i_hr", "i2i"):
+        for field, value in dict(sampler="Euler", scheduler="Simple", step=20,
+                                 cfg=7.0, width=1024, height=1024, batch_size=1).items():
+            values[f"sd_{mode}_{field}"] = value
+    return {key: shared.OptionInfo(value, key, section=(None, ""))
+            for key, value in values.items()}
+
+
+def _register_native(presets, opts, name):
+    """Register a Neo 2.34 preset without changing the built-in architecture enum."""
+    from modules import script_callbacks
+
+    def register_at_ui():
+        if name in presets.PresetArch.choices():
+            return
+
+        def sampling(mode):
+            return {field: opts.data[f"{name}_{mode}_{field}"]
+                    for field in ("sampler", "scheduler", "step", "cfg", "width", "height", "batch_size")}
+
+        presets.register_arch(name, dict(name=name, arch=name, t2i=sampling("t2i"),
+                                         hr=sampling("t2i_hr"), i2i=sampling("i2i")))
+        models = opts.data.setdefault("forge_preset_models", {}).setdefault(name, {})
+        for field, prefix in (("checkpoint", "forge_checkpoint"), ("modules", "forge_additional_modules"),
+                              ("dtype", "forge_unet_storage_dtype")):
+            value = opts.data.get(f"{prefix}_{name}")
+            if value:
+                models.setdefault(field, value)
+
+    script_callbacks.on_ui_settings(register_at_ui, name="preset-" + name)
+
+
 def install():
     global _NATIVE_CHECKPOINT, _NATIVE_MODULES
     from modules import shared
@@ -129,8 +172,7 @@ def install():
     inventory = scan()
     _NATIVE_CHECKPOINT = _physical_checkpoint(inventory['dit'][0] if inventory['dit'] else None)
     _NATIVE_MODULES = _native_modules(inventory)
-    template = {}
-    presets.register(template)
+    template = _preset_template(presets)
     still = {
         f'{PRESET}_t2i_sampler': 'ER SDE', f'{PRESET}_i2i_sampler': 'ER SDE',
         f'{PRESET}_t2i_scheduler': 'Simple', f'{PRESET}_i2i_scheduler': 'Simple',
@@ -164,6 +206,8 @@ def install():
             'Auto', 'H3 VRAM profile (GiB; soft residency budget)', component=gr.Dropdown,
             component_args={'choices': list(CHOICES)}, section=('forge_h3', 'MiniMax H3')))
 
+    if hasattr(presets, "register_arch"):
+        return _register_native(presets, shared.opts, PRESET)
     original = presets.PresetArch.choices
     if not getattr(original, '_pi_h3', False):
         def choices(*args, **kwargs):
